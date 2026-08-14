@@ -1,22 +1,29 @@
-"""合成サンプルアプリ（検証専用）。
+"""Synthetic sample app (for scanning only).
 
-CodeQL(SAST) に検出させるための **意図的な脆弱シンク** を含む。実行を目的としない。
-本物のコードでは絶対にこう書かないこと（安全版をコメントで併記）。
+Contains **intentional vulnerable source->sink flows** so CodeQL (taint tracking) fires:
+remote request input (source) flows into a dangerous sink. Never write real code like this.
+Do not run — this exists to be scanned, not executed.
 """
 import subprocess
+
 import yaml
+from flask import Flask, request
+
+app = Flask(__name__)
 
 
-def run_report(user_input):
-    # [INTENTIONAL] command injection sink — CodeQL: py/command-line-injection
-    # 安全版: subprocess.run(["echo", user_input], check=True)
-    return subprocess.check_output(user_input, shell=True)
+@app.route("/run")
+def run_report():
+    # SOURCE: untrusted remote input -> SINK: shell=True (CodeQL: py/command-line-injection)
+    cmd = request.args.get("cmd", "")
+    return subprocess.check_output(cmd, shell=True)  # noqa: safe version uses a list + no shell
 
 
-def load_config(raw_yaml):
-    # [INTENTIONAL] unsafe deserialization — CodeQL: py/unsafe-deserialization
-    # 安全版: yaml.safe_load(raw_yaml)
-    return yaml.load(raw_yaml)
+@app.route("/cfg")
+def load_config():
+    # SOURCE: untrusted remote input -> SINK: yaml.load (CodeQL: py/unsafe-deserialization)
+    raw = request.args.get("data", "")
+    return str(yaml.load(raw))  # noqa: safe version is yaml.safe_load
 
 
 if __name__ == "__main__":

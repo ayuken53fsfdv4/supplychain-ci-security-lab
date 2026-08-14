@@ -6,3 +6,7 @@ model.pkl
 sbom.cdx.json
 *.sig
 *.pem
+
+*sbom-scan-attest*
+*.spdx.json
+*.cyclonedx.json
