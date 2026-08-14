@@ -1,0 +1,7 @@
+# 合成サンプル: 既知CVEを持つ古い版を意図的に固定（Dependabot / Grype に検出させる）。
+# 実プロダクトではない。検証専用。
+PyYAML==5.3.1
+requests==2.19.1
+Jinja2==2.10
+urllib3==1.24.1
+Flask==0.12.2

@@ -1,0 +1,103 @@
+# Supply-chain gate: SBOM -> CVE scan -> ModelScan -> SLSA provenance -> keyless signing.
+# Highlights the GitHub-native pieces: actions/attest-build-provenance (SLSA) and the
+# dependency submission (dependency graph). Scanners themselves are plain CLIs.
+name: supply-chain
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sbom-scan-attest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # dependency submission (dependency graph)
+      security-events: write   # SARIF upload
+      id-token: write          # cosign keyless / attestation OIDC
+      attestations: write      # actions/attest-build-provenance
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # --- Build the distributable artifact (subject of attestation/signing) ---
+      - name: Build artifact
+        run: |
+          mkdir -p dist
+          python scripts/make_model.py
+          tar -czf dist/app-bundle.tgz app scripts requirements.txt model.pkl
+          sha256sum dist/app-bundle.tgz
+
+      # --- SBOM (Syft -> CycloneDX) ---
+      - name: Generate SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0
+        with:
+          path: "."
+          format: cyclonedx-json
+          output-file: "sbom.cdx.json"
+
+      # Submit to the GitHub dependency graph
+      - name: Submit dependency snapshot
+        uses: anchore/sbom-action@v0
+        with:
+          path: "."
+          dependency-snapshot: true
+
+      # --- CVE scan (Grype -> SARIF -> Security tab) ---
+      - name: Grype vulnerability scan
+        id: grype
+        uses: anchore/scan-action@v4
+        with:
+          sbom: "sbom.cdx.json"
+          fail-build: false
+          severity-cutoff: high
+          output-format: sarif
+      # Code scanning (SARIF UI) needs Advanced Security on private repos; non-fatal here.
+      - name: Upload Grype SARIF
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: ${{ steps.grype.outputs.sarif }}
+          category: grype
+
+      # --- ModelScan on the pickle fixture ---
+      - name: ModelScan on model.pkl
+        run: |
+          python -m pip install modelscan >/dev/null 2>&1
+          modelscan -p model.pkl || echo "modelscan flagged issues (expected for the fixture)"
+
+      # --- SLSA build provenance (unavailable on user-owned private repos) ---
+      - name: Attest build provenance (SLSA)
+        continue-on-error: true
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-path: "dist/app-bundle.tgz"
+
+      # --- cosign keyless signing (OIDC / Fulcio / Rekor) ---
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+      - name: Sign artifact (keyless)
+        env:
+          COSIGN_YES: "true"
+        run: |
+          cosign sign-blob --yes dist/app-bundle.tgz \
+            --output-signature dist/app-bundle.tgz.sig \
+            --output-certificate dist/app-bundle.tgz.pem
+          echo "signed (keyless via Fulcio/Rekor)"
+
+      - name: Upload artifacts (SBOM + signed bundle)
+        uses: actions/upload-artifact@v4
+        with:
+          name: supply-chain-evidence
+          path: |
+            sbom.cdx.json
+            dist/
