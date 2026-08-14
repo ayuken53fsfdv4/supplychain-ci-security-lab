@@ -95,7 +95,7 @@ jobs:
           echo "signed (keyless via Fulcio/Rekor)"
 
       - name: Upload artifacts (SBOM + signed bundle)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: supply-chain-evidence
           path: |
