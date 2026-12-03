@@ -78,7 +78,7 @@ jobs:
       # --- SLSA build provenance (unavailable on user-owned private repos) ---
       - name: Attest build provenance (SLSA)
         continue-on-error: true
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "dist/app-bundle.tgz"
 
