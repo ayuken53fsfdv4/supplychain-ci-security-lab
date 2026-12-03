@@ -54,7 +54,7 @@ jobs:
       # --- CVE scan (Grype -> SARIF -> Security tab) ---
       - name: Grype vulnerability scan
         id: grype
-        uses: anchore/scan-action@v4
+        uses: anchore/scan-action@v7
         with:
           sbom: "sbom.cdx.json"
           fail-build: false
